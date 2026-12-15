@@ -3,6 +3,8 @@
 // browser does PDF/DOCX text extraction client-side via pdf.js/mammoth.js
 // before calling this), and returns clause-level risk analysis.
 
+import { trackChat, reportError } from "./_helm-report.js";
+
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
 const MAX_TEXT_CHARS = 12000;
@@ -71,7 +73,7 @@ Flag as "low": standard, mutual, unremarkable terms.
 If the document has no clearly divisible clauses (e.g. it's a short letter), treat each paragraph as one clause.${languageLine}`;
 
   try {
-    const groqRes = await fetch(GROQ_ENDPOINT, {
+    const groqRes = await trackChat("groq", MODEL, "GROQ_API_KEY", () => fetch(GROQ_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -88,7 +90,7 @@ If the document has no clearly divisible clauses (e.g. it's a short letter), tre
           { role: "user", content: safeText },
         ],
       }),
-    });
+    }));
 
     if (!groqRes.ok) {
       const body = await groqRes.text().catch(() => "");
@@ -99,6 +101,7 @@ If the document has no clearly divisible clauses (e.g. it's a short letter), tre
     const text = data?.choices?.[0]?.message?.content ?? "{}";
     return res.status(200).json({ result: text });
   } catch (err) {
+    await reportError(err, { route: "/api/review-document" });
     return res.status(500).json({ error: err instanceof Error ? err.message : "Unknown server error." });
   }
 }

@@ -1,6 +1,8 @@
 // Multi-turn chat proxy — same server-side GROQ_API_KEY as api/analyze.js,
 // but accepts a running message history instead of a single case description.
 
+import { trackChat, reportError } from "./_helm-report.js";
+
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
 const MAX_MESSAGE_CHARS = 1500;
@@ -82,7 +84,7 @@ End every response with a short reminder that this is legal information, not leg
   const systemPrompt = AGENT_PROMPTS[agent] + languageLine;
 
   try {
-    const groqRes = await fetch(GROQ_ENDPOINT, {
+    const groqRes = await trackChat("groq", MODEL, "GROQ_API_KEY", () => fetch(GROQ_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -95,7 +97,7 @@ End every response with a short reminder that this is legal information, not leg
         reasoning_effort: "low",
         messages: [{ role: "system", content: systemPrompt }, ...safeHistory],
       }),
-    });
+    }));
 
     if (!groqRes.ok) {
       const body = await groqRes.text().catch(() => "");
@@ -106,6 +108,7 @@ End every response with a short reminder that this is legal information, not leg
     const text = data?.choices?.[0]?.message?.content ?? "No response generated.";
     return res.status(200).json({ result: text });
   } catch (err) {
+    await reportError(err, { route: "/api/chat" });
     return res.status(500).json({ error: err instanceof Error ? err.message : "Unknown server error." });
   }
 }

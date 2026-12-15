@@ -7,6 +7,8 @@
  * instead of api.groq.com directly, so no visitor needs their own key.
  */
 
+import { trackChat, reportError } from "./_helm-report.js";
+
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
 
@@ -94,7 +96,7 @@ Candidate sections (only cite from this list):
 ${groundingBlock || "(no strong candidates found in the local dataset)"}`;
 
   try {
-    const groqRes = await fetch(GROQ_ENDPOINT, {
+    const groqRes = await trackChat("groq", MODEL, "GROQ_API_KEY", () => fetch(GROQ_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -111,7 +113,7 @@ ${groundingBlock || "(no strong candidates found in the local dataset)"}`;
           { role: "user", content: safeCaseText },
         ],
       }),
-    });
+    }));
 
     if (!groqRes.ok) {
       const body = await groqRes.text().catch(() => "");
@@ -122,6 +124,7 @@ ${groundingBlock || "(no strong candidates found in the local dataset)"}`;
     const text = data?.choices?.[0]?.message?.content ?? "No response generated.";
     return res.status(200).json({ result: text });
   } catch (err) {
+    await reportError(err, { route: "/api/analyze" });
     return res.status(500).json({ error: err instanceof Error ? err.message : "Unknown server error." });
   }
 }
