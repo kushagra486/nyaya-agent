@@ -6,6 +6,8 @@
 // under the lawyer profile's name for demo purposes - this endpoint does
 // not change that requirement, it just generates the reply text.
 
+import { trackChat, reportError } from "./_helm-report.js";
+
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
 const MAX_MESSAGE_CHARS = 1500;
@@ -73,7 +75,7 @@ Hard rules:
 - Keep responses conversational and not overly long - this is a chat, not a legal memo.${languageLine}`;
 
   try {
-    const groqRes = await fetch(GROQ_ENDPOINT, {
+    const groqRes = await trackChat("groq", MODEL, "GROQ_API_KEY", () => fetch(GROQ_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -86,7 +88,7 @@ Hard rules:
         reasoning_effort: "low",
         messages: [{ role: "system", content: systemPrompt }, ...safeHistory],
       }),
-    });
+    }));
 
     if (!groqRes.ok) {
       const body = await groqRes.text().catch(() => "");
@@ -97,6 +99,7 @@ Hard rules:
     const text = data?.choices?.[0]?.message?.content ?? "No response generated.";
     return res.status(200).json({ result: text });
   } catch (err) {
+    await reportError(err, { route: "/api/lawyer-chat" });
     return res.status(500).json({ error: err instanceof Error ? err.message : "Unknown server error." });
   }
 }
